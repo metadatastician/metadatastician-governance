@@ -416,7 +416,7 @@ while IFS= read -r workflow_id; do
       ;;
     esac
   fi
-  [ "$conclusion" = failure ] || continue
+  [ "${CHECK_BILLING:-true}" = true ] && [ "$conclusion" = failure ] || continue
   if ! job_ids=$(gh api --paginate "repos/$O/$R/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[].id'); then
     die_api "job enumeration failed for run $run_id; billing health is unknown"
   fi

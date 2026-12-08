@@ -63,7 +63,7 @@ case "${1:-}" in
     ;;
   issue)
     echo "gh $*" >>"$CALLS"
-    [ "${2:-}" = list ] && printf '30\n'
+    [ "${2:-}" = list ] && printf '%s\n' '[{"number":99,"title":"CI sweep findings for workflows and Actions policy"}]'
     exit 0
     ;;
   api)

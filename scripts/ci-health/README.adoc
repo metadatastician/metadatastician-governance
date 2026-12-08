@@ -25,7 +25,7 @@ recent account payments have failed or your spending limit needs to be
 increased"_. Blocks **all billable jobs** (private repos). Manifests on
 code-scanning gates as _"waiting for results from CodeQL"_ (no result is ever
 uploaded because the job never starts).
-| **Report only** — owner clears it in GitHub → Settings → Billing & plans.
+| Available from standalone `detect.sh`. The estate sweep skips this check.
 
 | `B-ALLOWLIST`
 | `allowed_actions: selected` with `patterns_allowed` that does **not cover the
@@ -132,7 +132,7 @@ event-driven workflows may have no replacement run for months.
 * New shared third-party action? Add it to `action-superset.txt`. Entries are
 normalized and deduplicated before comparison and update.
 * Organization allow-list health is detected/remediated once at its authority
-scope. Repository scans cover runs, billing annotations, and workflow triggers.
+scope. Repository scans cover workflow runs and triggers.
   A successful organization allow-list update records `CI_HEALTH_POLICY_EPOCH`
   as an organization Actions variable. If it is unavailable, detection uses an
   explicit 25-hour fallback horizon (longer than the daily schedule interval).
@@ -161,8 +161,9 @@ status for that repository rather than assuming a token-scope fault.
 GitHub refuses an issue body over 65,536 characters, and that refusal would
 otherwise be the sweep's last act, after live remediation. A capped body is cut
 on a line boundary and says so; the complete report is in the run summary.
-* A complete finding-free sweep closes the rolling issue; a later real finding
-opens a new report.
+* The sweep updates the open issue titled `CI sweep findings for workflows and Actions policy`.
+A complete sweep with no reportable findings closes it. A later finding opens
+a fresh report. Closed reports and manually grouped follow-ups keep their own history.
 
 == B-LOCKFIX (opt-in lock-only repair)
 
