@@ -67,7 +67,15 @@ case "${1:-}" in
     for ((i = 0; i < ${#args[@]}; i++)); do
       [ "${args[$i]}" = "--body-file" ] && cp "${args[$((i + 1))]}" "$CASE_DIR/published-body.md"
     done
-    [ "${2:-}" = list ] && printf '30\n'
+    if [ "${2:-}" = list ]; then
+      [ "${LOOKUP_FAIL:-false}" = false ] || exit 1
+      if [[ " $* " == *" --state open "* ]]; then
+        printf '%s\n' "$OPEN_ISSUES"
+      else
+        echo 'unexpected issue state filter' >&2
+        exit 1
+      fi
+    fi
     exit 0 ;;
   *) echo "unexpected gh: $*" >&2; exit 1 ;;
 esac
@@ -104,6 +112,13 @@ if [ -n "${NEWCLASSES:-}" ] && [ "$t" != @organization ]; then
   printf '%s\tB-OFFBRANCH\tHIGH\tERR-SEC-007: .github/workflows/audit.yml calls hyperpolymath/standards/.github/workflows/audit-reusable.yml@c0ffee — diverged\n' "$t"
   printf '%s\tB-PERMS\tHIGH\tERR-SEC-008: .github/workflows/audit.yml job audit grants contents:none, reusable requires contents:read\n' "$t"
 fi
+if [ "${BILLING_FIXTURE:-false}" = true ] && [ "$t" != @organization ]; then
+  [ "${CHECK_BILLING:-true}" = false ] || exit 2
+  printf '%s\tA-BILLING\tCRITICAL\tspending limit fixture\n' "$t"
+fi
+if [ "${DOUBLE_TRIGGER:-false}" = true ] && [ "$t" = beta ]; then
+  printf '%s\tD-BURN\tHIGH\tdouble-trigger fixture\n' "$t"
+fi
 exit 0
 STUB
   cat >"$h/remediate.sh" <<'STUB'
@@ -131,6 +146,7 @@ run_sweep() {
   rc=0
   out="$(env PATH="$TMP/bin:$PATH" GH_TOKEN=fixture OWNER=metadatastician DRY_RUN=false LIMIT=0 \
     REPO_JSON='[{"name":"alpha"},{"name":"beta"},{"name":"gamma"}]' \
+    OPEN_ISSUES='[{"number":99,"title":"CI sweep findings for workflows and Actions policy"}]' \
     CASE_DIR="$case_dir" CALLS="$case_dir/calls.log" GITHUB_STEP_SUMMARY="$case_dir/summary.md" \
     "$@" bash "$case_dir/scripts/ci-health/sweep.sh" 2>"$case_dir/err")" || rc=$?
   err="$(cat "$case_dir/err")"
@@ -238,6 +254,30 @@ check_real_cap() { # a real cap is still stated, once per repository, and does n
 echo "sweep.sh — refusal evidence, advisory proposals, body cap"
 
 check_silence "$SWEEP" && ok "silence: healthy estate closes the issue, zero annotations" || bad "silence"
+
+run_sweep "$SWEEP" BILLING_FIXTURE=true OPEN_ISSUES='[]'
+if [ "$rc" -eq 0 ] && [ -z "$body" ] && ! grep -Eq 'issue (create|edit|comment|close|reopen)' <<<"$calls" &&
+  ! grep -Eiq 'billing|spending limit' <<<"$summary"; then
+  ok "suppressed findings alone leave the issue tracker quiet"
+else bad "suppressed findings alone"; fi
+
+run_sweep "$SWEEP" BILLING_FIXTURE=true
+if [ "$rc" -eq 0 ] && grep -q 'issue close 99 ' <<<"$calls" && ! grep -q 'issue comment' <<<"$calls"; then
+  ok "remaining suppressed findings allow the active report to close"
+else bad "close active report"; fi
+
+run_sweep "$SWEEP" BILLING_FIXTURE=true NEWCLASSES=one DOUBLE_TRIGGER=true \
+  OPEN_ISSUES='[{"number":90,"title":"Discuss CI sweep findings for workflows and Actions policy"}]'
+if [ "$rc" -eq 0 ] && grep -q 'issue create' <<<"$calls" && ! grep -Eq 'issue (edit|reopen|close)' <<<"$calls" &&
+  grep -q 'alpha (B-PERMS)' <<<"$body" && grep -q 'double-trigger fixture' <<<"$body" &&
+  ! grep -Eiq 'billing|spending limit' <<<"$body$summary"; then
+  ok "mixed findings create a fresh B/D report and leave similar titles alone"
+else bad "mixed findings"; fi
+
+run_sweep "$SWEEP" NEWCLASSES=one LOOKUP_FAIL=true
+if [ "$rc" -ne 0 ] && ! grep -Eq 'issue (create|edit|reopen|close)' <<<"$calls"; then
+  ok "failed lookup cannot create a duplicate report"
+else bad "lookup failure"; fi
 check_names_repo "$SWEEP" && ok "firing: a failed detection exits 2, names the repo and the gh error, touches no issue" || { bad "names the repo"; printf '%s\n--- err\n%s\n' "$out" "$err" | sed 's/^/       /' | head -20; }
 check_org_named "$SWEEP" && ok "firing: the organisation-policy check is named with its HTTP status" || bad "organisation check named"
 check_cap "$SWEEP" && ok "cap: 9 failures -> 7 annotations + '…and 2 more', all 9 in the log" || bad "annotation cap"

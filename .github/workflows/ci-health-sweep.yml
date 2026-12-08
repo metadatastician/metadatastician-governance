@@ -4,7 +4,7 @@
 # CI-Health Sweep — estate-wide detection + auto-remediation of the
 # infrastructure CI failure classes diagnosed 2026-06-13 (see
 # scripts/ci-health/README.adoc):
-#   A-BILLING     account spending-limit/payment wall   -> REPORT (owner-only)
+#   The scheduled report covers workflow and Actions policy findings (B and D).
 #   B-ALLOWLIST   selected + incomplete canonical patterns -> AUTO-FIX (allow-list)
 #   B-LOCKFILE    startup_failure attributable to lock/YAML drift -> DRY B-LOCKFIX
 #   B-BADPIN      startup_failure attributable to an unresolvable ref -> REPORT

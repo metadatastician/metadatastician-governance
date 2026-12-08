@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
 # Owner: Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
 #
-# sweep.sh — estate driver: detect + auto-remediate (B,D) + report (A).
+# sweep.sh — estate driver for actionable workflow and Actions policy findings.
 # Enumerates the owner's own (non-fork, non-archived) repos, classifies each
 # with detect.sh, applies remediate.sh for the safe classes (unless dry-run),
 # and upserts a single rolling tracking issue with the findings.
@@ -25,7 +25,7 @@ DRY="${DRY_RUN:-true}"
 MAXPR="${MAX_BURN_PRS:-15}"
 IREPO="${ISSUE_REPO:-metadatastician-governance}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-TITLE="🩺 CI-health: estate failure-class report"
+TITLE="CI sweep findings for workflows and Actions policy"
 findings=$(mktemp)
 errors=$(mktemp)
 rep=$(mktemp)
@@ -76,7 +76,7 @@ run_detect() {
   err=$(mktemp)
   env OWNER="$O" "$@" "$HERE/detect.sh" "$target" >"$out" 2>"$err" || rc=$?
   cat "$err" >&2
-  cat "$out" >>"$findings"
+  awk -F '\t' '$2 != "A-BILLING"' "$out" >>"$findings"
   if [ "$rc" -ne 0 ]; then
     printf '%s\n' "$target" >>"$errors"
     printf '%s\t%s\n' "$target" "$(failure_reason "$out" "$err")" >>"$failures"
@@ -149,7 +149,7 @@ if ! policy_epoch=$(gh variable get CI_HEALTH_POLICY_EPOCH --org "$O"); then
 fi
 
 for r in "${REPOS[@]}"; do
-  run_detect "$r" CHECK_ALLOWLIST=false STARTUP_FAILURE_SINCE="$policy_epoch"
+  run_detect "$r" CHECK_ALLOWLIST=false CHECK_BILLING=false STARTUP_FAILURE_SINCE="$policy_epoch"
 done
 
 if [ -s "$errors" ]; then
@@ -247,10 +247,6 @@ fi
   echo "## $TITLE"
   echo "_Generated $(date -u +%Y-%m-%dT%H:%MZ) · owner: $O · dry_run: $DRY · scanned ${#REPOS[@]} repos_"
   echo ""
-  echo "### 🔴 A-BILLING — OWNER action required (account spending-limit/payment wall)"
-  grep -P '\tA-BILLING\t' "$findings" | awk -F'\t' '{print "- **"$1"** — "$4}' || true
-  grep -qP '\tA-BILLING\t' "$findings" || echo "- _none_"
-  echo ""
   echo "### 🟠 B — allow-list / lock & pin drift / reusable-pin & permission faults / actor refusal / startup_failure"
   grep -P '\tB-(ALLOWLIST|LOCKFILE|BADPIN|OFFBRANCH|PERMS|ACTOR|STARTUPFAIL)\t' "$findings" | awk -F'\t' '{print "- "$1" ("$2"): "$4}' || true
   grep -qP '\tB-' "$findings" || echo "- _none_"
@@ -268,7 +264,7 @@ fi
   if [ "$DRY" = true ]; then
     echo "> Dry-run: no settings or repository changes were applied. See \`scripts/ci-health/README.adoc\`."
   else
-    echo "> Auto-remediation attempted: B-ALLOWLIST in place; D-BURN via PRs (cap $MAXPR/run); A-BILLING is owner-only. See \`scripts/ci-health/README.adoc\`."
+    echo "> Auto-remediation attempted: B-ALLOWLIST in place; D-BURN via PRs (cap $MAXPR/run). See \`scripts/ci-health/README.adoc\`."
   fi
 } >"$rep"
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$rep" >>"$GITHUB_STEP_SUMMARY"
@@ -298,32 +294,18 @@ if [ "$(wc -c <"$rep")" -gt "$max_body" ]; then
     "$(wc -c <"$pub")" "$(wc -c <"$rep")" >>"$pub"
 fi
 
-# Upsert the ONE rolling tracking issue. A complete, finding-free sweep closes
-# it; the next unhealthy sweep re-opens that same issue rather than opening a
-# new one.
-#
-# That last clause is the fix. The search used to be `--state open`, so the
-# healthy path closed the report and the next unhealthy sweep — finding no OPEN
-# issue under the title — opened a fresh one. Eight weeks produced four
-# identically titled reports (#14, #23, #24, #30), each looking current and
-# none of them closed as a duplicate, which is how a stale report stayed
-# visible for four days during the September outage. Searching every state and
-# re-opening the newest match makes the issue set converge on one.
-num=$(gh issue list --repo "$O/$IREPO" --state all --search "$TITLE in:title" --json number --jq '.[0].number // empty' 2>/dev/null || true)
+# A closed report is retired. GitHub title search is fuzzy, so compare the
+# actual title before touching an issue. Let a failed lookup abort publication.
+num=$(gh issue list --repo "$O/$IREPO" --state open --search "\"$TITLE\" in:title" --json number,title |
+  jq -r --arg title "$TITLE" 'map(select(.title == $title)) | first.number // empty')
 if [ ! -s "$findings" ]; then
   if [ -n "${num:-}" ]; then
-    gh issue comment "$num" --repo "$O/$IREPO" --body "Closing automatically: a complete sweep of ${#REPOS[@]} in-scope repositories returned no active CI-health findings." >/dev/null
     gh issue close "$num" --repo "$O/$IREPO" --reason completed >/dev/null
     echo "closed healthy tracking issue #$num"
   else
     echo "healthy: no tracking issue required"
   fi
 elif [ -n "${num:-}" ]; then
-  # Re-open rather than replace: the same issue number, carrying the whole
-  # history, is worth more than a clean-looking new thread.
-  if [ "$(gh issue view "$num" --repo "$O/$IREPO" --json state --jq .state 2>/dev/null || echo OPEN)" = "CLOSED" ]; then
-    gh issue reopen "$num" --repo "$O/$IREPO" >/dev/null && echo "reopened tracking issue #$num"
-  fi
   gh issue edit "$num" --repo "$O/$IREPO" --body-file "$pub" >/dev/null && echo "updated issue #$num"
 else
   gh issue create --repo "$O/$IREPO" --title "$TITLE" --body-file "$pub" >/dev/null && echo "opened tracking issue"
