@@ -106,7 +106,10 @@ jobs:
           # booked on hyperpolymath/standards#787). Their startup refusals are
           # the policy working; detect.sh steps over them instead of reporting
           # B-ACTOR. Any other app's refusal is still reported.
-          CI_HEALTH_FENCED_ACTORS: 'dependabot[bot] coderabbitai[bot] arena-ai-coding-agent[bot]'
+          # estate-pin-applier[bot] joined by owner ruling 2026-12-24 (#91):
+          # its pin PRs are to be verified centrally, with no CI triggered by
+          # the bot. The fence only quiets the report; it refuses nothing.
+          CI_HEALTH_FENCED_ACTORS: 'dependabot[bot] coderabbitai[bot] arena-ai-coding-agent[bot] estate-pin-applier[bot]'
         run: |
           chmod +x scripts/ci-health/*.sh
           # v0.4.1 reads lockfile schema v0.0.3. The former v0.1.6 pin refused

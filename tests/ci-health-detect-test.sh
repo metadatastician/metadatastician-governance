@@ -126,6 +126,7 @@ case "$endpoint" in
       fenced-then-ok) emit "{\"total_count\":3,\"workflow_runs\":[$(run 777002 startup_failure 'dependabot[bot]'),$(run 777001 startup_failure 'coderabbitai[bot]'),$(run 777000 success hyperpolymath)]}" ;;
       fenced-only) emit "{\"total_count\":2,\"workflow_runs\":[$(run 777001 startup_failure 'coderabbitai[bot]'),$(run 777000 startup_failure 'arena-ai-coding-agent[bot]')]}" ;;
       unfenced-bot) emit "{\"total_count\":2,\"workflow_runs\":[$(run 777001 startup_failure 'some-other-app[bot]'),$(run 777000 success hyperpolymath)]}" ;;
+      applier-then-ok) emit "{\"total_count\":2,\"workflow_runs\":[$(run 777001 startup_failure 'estate-pin-applier[bot]'),$(run 777000 success hyperpolymath)]}" ;;
       fenced-ok-run) emit "{\"total_count\":2,\"workflow_runs\":[$(run 777001 success 'dependabot[bot]'),$(run 777000 startup_failure hyperpolymath)]}" ;;
     esac ;;
   repos/metadatastician/sample/actions/workflows*)
@@ -375,6 +376,15 @@ if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
   ok "only fenced refusals: no health signal, no finding (and no E-INSTRUMENT)"
 else
   bad "fenced-only: rc=$rc out=[$out] err=[$err]"
+fi
+
+# The list the sweep really runs with, not the fixture above.
+WORKFLOW_FENCE="$(sed -n "s/^ *CI_HEALTH_FENCED_ACTORS: '\(.*\)'$/\1/p" "$(dirname "${BASH_SOURCE[0]}")/../.github/workflows/ci-health-sweep.yml")"
+run_detect_actor "$DETECT" applier-then-ok "$WORKFLOW_FENCE"
+if [ -n "$WORKFLOW_FENCE" ] && [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+  ok "the sweep's configured fence steps over estate-pin-applier[bot] refusals (#91)"
+else
+  bad "applier-then-ok: fence=[$WORKFLOW_FENCE] rc=$rc out=[$out] err=[$err]"
 fi
 
 run_detect_actor "$DETECT" unfenced-bot "$FENCE"

@@ -190,7 +190,8 @@ diagnose but never apply. B-ACTOR remains owner-settings-only (org/repo
 Settings -> Actions); no repository
 change applies. The exception is an actor the owner has fenced out on purpose:
 logins listed in `CI_HEALTH_FENCED_ACTORS` (set in `ci-health-sweep.yml`; owner
-ruling 2026-10-13, booked on hyperpolymath/standards#787) are refused by
+ruling 2026-10-13, booked on hyperpolymath/standards#787;
+`estate-pin-applier[bot]` added by owner ruling 2026-12-24, #91) are refused by
 policy, so `detect.sh` steps over their startup refusals and judges each
 workflow on its latest run that is not one. An unlisted app's refusal is still
 B-ACTOR. `lockfix.sh` itself exits 2 on API, parser, generator and token
